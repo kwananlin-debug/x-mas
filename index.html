@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merry christmas everyone , from Napaphorn</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #020307;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .controls {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .btn {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 215, 128, 0.35);
+      color: #fde68a;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <audio id="bgm" src="./last-christmas.mp3" loop preload="auto"></audio>
+
+  <div class="controls">
+    <button class="btn" id="soundBtn" type="button">Sound: Tap to Play</button>
+    <button class="btn" id="replayBtn" type="button">Replay</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const bgm = document.getElementById("bgm");
+    const soundBtn = document.getElementById("soundBtn");
+    const replayBtn = document.getElementById("replayBtn");
+
+    let W = 0;
+    let H = 0;
+    let items3D = [];
+    let snow = [];
+    let startTime = performance.now();
+
+    let audioCtx = null;
+    let soundEnabled = false;
+    let useMp3 = false;
+    let melodyTimer = null;
+    let noteIndex = 0;
+
+    const WORDS = ["merry", "glow", "gold", "star", "wish", "warm", "snow", "joy"];
+    const GARLAND_COLORS = [
+      "#ff4d6d",
+      "#ffd166",
+      "#06d6a0",
+      "#4cc9f0",
+      "#c77dff",
+      "#ff9f1c"
+    ];
+
+    const NOTE_FREQ = {
+      C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
+    };
+
+    const CHIME_LOOP = [
+      ["E5", 0.42], ["E5", 0.28], ["D5", 0.36], ["A4", 0.28],
+      ["E5", 0.26], ["E5", 0.26], ["F5", 0.28], ["D5", 0.56],
+      ["D5", 0.40], ["D5", 0.26], ["C5", 0.32], ["B4", 0.26],
+      ["C5", 0.26], ["D5", 0.28], ["C5", 0.62],
+      ["F5", 0.38], ["E5", 0.28], ["D5", 0.34], ["C5", 0.28],
+      ["D5", 0.26], ["E5", 0.26], ["D5", 0.32], ["A4", 0.54],
+      ["B4", 0.34], ["C5", 0.34], ["D5", 0.42], ["G4", 0.72]
+    ];
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function playChime(note, dur) {
+      if (!soundEnabled || useMp3 || !audioCtx) return;
+      const freq = NOTE_FREQ[note];
+      if (!freq) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const overtone = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      overtone.type = "triangle";
+      overtone.frequency.setValueAtTime(freq * 2, now);
+
+      const overGain = audioCtx.createGain();
+      overGain.gain.setValueAtTime(0.03, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 1.45);
+
+      osc.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      overtone.start(now);
+      osc.stop(now + dur * 1.5);
+      overtone.stop(now + dur * 1.5);
+    }
+
+    function scheduleNextChime() {
+      if (!soundEnabled || useMp3) return;
+      const [note, dur] = CHIME_LOOP[noteIndex % CHIME_LOOP.length];
+      noteIndex += 1;
+      playChime(note, dur);
+      melodyTimer = setTimeout(scheduleNextChime, dur * 1000);
+    }
+
+    async function startSound() {
+      soundEnabled = true;
+      soundBtn.textContent = "Sound: On";
+      try {
+        bgm.volume = 0.75;
+        await bgm.play();
+        useMp3 = true;
+        clearTimeout(melodyTimer);
+      } catch (_) {
+        useMp3 = false;
+        ensureAudioCtx();
+        clearTimeout(melodyTimer);
+        scheduleNextChime();
+      }
+    }
+
+    function stopSound() {
+      soundEnabled = false;
+      soundBtn.textContent = "Sound: Muted";
+      clearTimeout(melodyTimer);
+      bgm.pause();
+    }
+
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (soundEnabled) stopSound();
+      else startSound();
+    });
+
+    window.addEventListener("pointerdown", () => {
+      if (!soundEnabled) startSound();
+    }, { once: true });
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function pick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function buildScene() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      items3D = [];
+      snow = [];
+
+      const treeH = Math.min(H * 0.60, 520);
+      const maxRadius = Math.min(W * 0.36, treeH * 0.48);
+
+      const starOuter = Math.max(20, maxRadius * 0.15);
+      const starInner = starOuter * 0.44;
+      for (let i = 0; i < 150; i++) {
+        const angle = (i / 150) * Math.PI * 2;
+        const sector = ((angle + Math.PI / 2) % ((Math.PI * 2) / 5) + (Math.PI * 2) / 5) % ((Math.PI * 2) / 5);
+        const half = Math.PI / 5;
+        const k = Math.abs(sector - half) / half;
+        const rMax = starInner + (starOuter - starInner) * k;
+        const r = rMax * Math.sqrt(Math.random());
+        const px = Math.cos(angle) * r;
+        const py = -starOuter * 0.42 + Math.sin(angle) * r;
+        const depthSlice = (i % 2 === 0 ? 1 : -1) * (1 - r / (starOuter + 1)) * (starOuter * 0.28);
+        items3D.push({
+          x: px,
+          y: py,
+          z: depthSlice,
+          delay: 0.05 + Math.random() * 0.45,
+          word: Math.random() < 0.35 ? "star" : "gold",
+          color: Math.random() < 0.5 ? "#fff3b0" : "#ffd166",
+          size: rand(6.8, 9.5),
+          twinkle: rand(0, Math.PI * 2),
+          glow: true,
+          isLeaf: false
+        });
+      }
+
+      const leafCount = 960;
+      const goldenAngle = 2.399963229728653;
+      for (let i = 0; i < leafCount; i++) {
+        const u = Math.pow((i + 0.5) / leafCount, 0.72);
+        const y = u * treeH;
+        const tierWave = 1 + 0.12 * Math.sin(u * Math.PI * 10);
+        const radius = u * maxRadius * tierWave * (0.68 + 0.32 * ((i * 7) % 11) / 10);
+        const theta = i * goldenAngle;
+
+        items3D.push({
+          x: Math.cos(theta) * radius,
+          y: y + rand(-1.5, 1.5),
+          z: Math.sin(theta) * radius,
+          delay: 0.4 + u * 4.2 + rand(0, 0.2),
+          word: pick(WORDS),
+          shade: rand(-18, 22),
+          size: rand(6.8, 10.2),
+          twinkle: rand(0, Math.PI * 2),
+          glow: false,
+          isLeaf: true
+        });
+      }
+
+      const garlandCount = 300;
+      for (let i = 0; i < garlandCount; i++) {
+        const u = 0.05 + (i / garlandCount) * 0.92;
+        const turns = 6.0;
+        const theta = u * turns * Math.PI * 2;
+        const tierWave = 1 + 0.11 * Math.sin(u * Math.PI * 10);
+        const radius = u * maxRadius * tierWave * 1.04;
+
+        items3D.push({
+          x: Math.cos(theta) * radius,
+          y: u * treeH,
+          z: Math.sin(theta) * radius,
+          delay: 0.6 + u * 4.2,
+          word: Math.random() < 0.55 ? "glow" : "gold",
+          color: GARLAND_COLORS[i % GARLAND_COLORS.length],
+          size: rand(7.8, 11.2),
+          twinkle: rand(0, Math.PI * 2),
+          glow: true,
+          isLeaf: false
+        });
+      }
+
+      const giftY = treeH + 8;
+      const giftSpecs = [
+        { angle: 0, dist: maxRadius * 0.65, w: maxRadius * 0.30, h: maxRadius * 0.24, body: "#c9184a", ribbon: "#ffd166" },
+        { angle: Math.PI * 0.5, dist: maxRadius * 0.65, w: maxRadius * 0.28, h: maxRadius * 0.21, body: "#1d4ed8", ribbon: "#fde047" },
+        { angle: Math.PI, dist: maxRadius * 0.65, w: maxRadius * 0.32, h: maxRadius * 0.24, body: "#15803d", ribbon: "#ff4d6d" },
+        { angle: Math.PI * 1.5, dist: maxRadius * 0.65, w: maxRadius * 0.28, h: maxRadius * 0.21, body: "#b91c1c", ribbon: "#fef08a" }
+      ];
+
+      giftSpecs.forEach((g, idx) => {
+        const gx = Math.cos(g.angle) * g.dist;
+        const gz = Math.sin(g.angle) * g.dist;
+        for (let i = 0; i < 68; i++) {
+          const rx = rand(-g.w * 0.45, g.w * 0.45);
+          const ry = rand(0, g.h);
+          const rz = rand(-g.w * 0.45, g.w * 0.45);
+          const isRibbon =
+            Math.abs(rx) < g.w * 0.09 ||
+            Math.abs(rz) < g.w * 0.09 ||
+            Math.abs(ry - g.h * 0.45) < g.h * 0.09;
+          items3D.push({
+            x: gx + rx,
+            y: giftY + ry,
+            z: gz + rz,
+            delay: 4.75 + idx * 0.15 + (ry / g.h) * 0.22,
+            word: isRibbon ? "gold" : "wish",
+            color: isRibbon ? g.ribbon : g.body,
+            size: rand(6.2, 8.6),
+            twinkle: rand(0, Math.PI * 2),
+            glow: isRibbon,
+            isLeaf: false
+          });
+        }
+      });
+
+      for (let i = 0; i < 65; i++) {
+        snow.push({
+          x: rand(0, W),
+          y: rand(0, H),
+          vy: rand(12, 34),
+          vx: rand(-8, 8),
+          size: rand(6, 9),
+          alpha: rand(0.18, 0.55),
+          word: Math.random() < 0.5 ? "snow" : "wish"
+        });
+      }
+    }
+
+    function render(now) {
+      const t = (now - startTime) / 1000;
+      ctx.fillStyle = "#020307";
+      ctx.fillRect(0, 0, W, H);
+
+      const cx = W * 0.5;
+      const topY = H * 0.14;
+      const treeH = Math.min(H * 0.60, 520);
+      const maxRadius = Math.min(W * 0.36, treeH * 0.48);
+      const fov = 740;
+      const spin = (t * 0.9) % (Math.PI * 2);
+      const cosA = Math.cos(spin);
+      const sinA = Math.sin(spin);
+
+      const aura = ctx.createRadialGradient(
+        cx,
+        topY + treeH * 0.45,
+        10,
+        cx,
+        topY + treeH * 0.45,
+        maxRadius * 1.45
+      );
+      aura.addColorStop(0, "rgba(255, 209, 102, 0.08)");
+      aura.addColorStop(0.5, "rgba(16, 185, 129, 0.05)");
+      aura.addColorStop(1, "rgba(2, 3, 7, 0)");
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < snow.length; i++) {
+        const s = snow[i];
+        s.y += s.vy * 0.016;
+        s.x += s.vx * 0.016;
+        if (s.y > H + 12) {
+          s.y = -12;
+          s.x = rand(0, W);
+        }
+        ctx.globalAlpha = s.alpha;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = `${s.size}px ui-monospace, monospace`;
+        ctx.fillText(s.word, s.x, s.y);
+      }
+
+      const projected = [];
+      for (let i = 0; i < items3D.length; i++) {
+        const p = items3D[i];
+        if (t < p.delay) continue;
+        const rx = p.x * cosA - p.z * sinA;
+        const rz = p.x * sinA + p.z * cosA;
+        const scale = fov / (fov + rz + 260);
+        projected.push({ p, rx, rz, scale });
+      }
+
+      projected.sort((a, b) => b.rz - a.rz);
+
+      for (let i = 0; i < projected.length; i++) {
+        const { p, rx, rz, scale } = projected[i];
+        const progress = Math.min(1, (t - p.delay) / 0.42);
+        const depthNorm = Math.max(0, Math.min(1, 0.55 - rz / (maxRadius * 2.2)));
+        const pulse = p.glow ? 0.78 + 0.22 * Math.sin(t * 4.2 + p.twinkle) : 1;
+
+        let color = p.color;
+        if (p.isLeaf) {
+          const g = Math.min(255, Math.max(60, Math.floor(95 + depthNorm * 145 + p.shade)));
+          const r = Math.min(255, Math.max(10, Math.floor(14 + depthNorm * 38)));
+          const b = Math.min(255, Math.max(24, Math.floor(34 + depthNorm * 48)));
+          color = `rgb(${r}, ${g}, ${b})`;
+        }
+
+        const screenX = cx + rx * scale;
+        const screenY = topY + p.y * scale + (1 - progress) * -10;
+        const fontSize = Math.max(5, p.size * scale);
+
+        ctx.globalAlpha = progress * pulse * (0.4 + 0.6 * depthNorm);
+        ctx.fillStyle = color;
+        ctx.font = `${p.glow ? "700 " : ""}${fontSize.toFixed(1)}px ui-monospace, monospace`;
+        ctx.fillText(p.word, screenX, screenY);
+      }
+
+      const msgDelay = 5.25;
+      if (t > msgDelay) {
+        const alpha = Math.min(1, (t - msgDelay) / 1.0);
+        const msgY = Math.min(H - 52, topY + treeH + maxRadius * 0.34 + 34);
+        const fontSize = Math.max(14, Math.min(28, W * 0.042));
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+        ctx.fillStyle = "#fff3b0";
+        ctx.shadowColor = "#ffb703";
+        ctx.shadowBlur = 18 + 6 * Math.sin(t * 3.5);
+        ctx.fillText("Merry christmas everyone , from Napaphorn", cx, msgY);
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(render);
+    }
+
+    replayBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startTime = performance.now();
+      noteIndex = 0;
+      if (useMp3 && soundEnabled) {
+        bgm.currentTime = 0;
+        bgm.play().catch(() => {});
+      }
+    });
+
+    window.addEventListener("resize", buildScene);
+    buildScene();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
