@@ -23,13 +23,13 @@
     }
     .controls {
       position: fixed;
-      top: 14px;
-      left: 14px;
-      right: 14px;
+      top: 12px;
+      left: 12px;
+      right: 12px;
       display: flex;
       justify-content: space-between;
       pointer-events: none;
-      z-index: 10;
+      z-index: 20;
     }
     .btn {
       pointer-events: auto;
@@ -44,6 +44,60 @@
       font-family: inherit;
     }
     .btn:active { transform: scale(0.96); }
+
+    .code-panel {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 28vh;
+      min-height: 165px;
+      max-height: 230px;
+      background: linear-gradient(180deg, rgba(2, 3, 7, 0.25) 0%, rgba(5, 8, 16, 0.96) 24%, rgba(5, 8, 16, 0.99) 100%);
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      padding: 10px 14px 12px;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+    .code-viewport {
+      position: relative;
+      height: calc(100% - 22px);
+      overflow: hidden;
+      mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 88%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 88%, transparent 100%);
+    }
+    .code-track {
+      will-change: transform;
+      font-size: 11px;
+      line-height: 1.55;
+      white-space: pre;
+    }
+    .code-line {
+      display: flex;
+      gap: 10px;
+      padding: 0 4px;
+      border-radius: 3px;
+    }
+    .code-line.active {
+      background: rgba(250, 204, 21, 0.11);
+    }
+    .ln {
+      color: #475569;
+      min-width: 30px;
+      text-align: right;
+    }
+    .kw { color: #93c5fd; }
+    .str { color: #86efac; }
+    .num { color: #fcd34d; }
+    .cm { color: #64748b; }
   </style>
 </head>
 <body>
@@ -55,12 +109,62 @@
     <button class="btn" id="replayBtn" type="button">Replay</button>
   </div>
 
+  <div class="code-panel">
+    <div class="code-header">
+      <span>napaphorn.xmas_tree.py</span>
+      <span id="statusText">Running...</span>
+    </div>
+    <div class="code-viewport" id="codeViewport">
+      <div class="code-track" id="codeTrack"></div>
+    </div>
+  </div>
+
   <script>
     const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d");
     const bgm = document.getElementById("bgm");
     const soundBtn = document.getElementById("soundBtn");
     const replayBtn = document.getElementById("replayBtn");
+    const codeTrack = document.getElementById("codeTrack");
+    const codeViewport = document.getElementById("codeViewport");
+    const statusText = document.getElementById("statusText");
+
+    const CODE_LINES = [
+      ["cm", "# Merry Christmas 2026 — live render"],
+      ["kw", "const WORDS = ['merry', 'glow', 'gold', 'star', 'wish', 'joy'];"],
+      ["kw", "const FOV = 740, SPIN_SPEED = 0.90;"],
+      ["", "function buildStarTopper(radius = 28) {"],
+      ["num", "  for (let i = 0; i < 150; i++) placeStarPoint(i, radius);"],
+      ["", "}"],
+      ["", "function buildConeLayers(count = 960) {"],
+      ["kw", "  const goldenAngle = 2.399963229728653;"],
+      ["num", "  for (let i = 0; i < count; i++) {"],
+      ["", "    const u = Math.pow((i + 0.5) / count, 0.72);"],
+      ["", "    const wave = 1 + 0.12 * Math.sin(u * Math.PI * 10);"],
+      ["", "    const theta = i * goldenAngle;"],
+      ["str", "    pushNode(cos(theta) * r, u * H, sin(theta) * r, pick(WORDS));"],
+      ["", "  }"],
+      ["", "}"],
+      ["", "function wrapRainbowGarland(turns = 6.0) {"],
+      ["num", "  for (let i = 0; i < 300; i++) attachGlowBulb(i, turns);"],
+      ["", "}"],
+      ["", "function placeGiftBoxes(boxes = 4) {"],
+      ["str", "  ['#c9184a', '#1d4ed8', '#15803d', '#b91c1c'].forEach(spawnBox);"],
+      ["", "}"],
+      ["", "function renderFrame(t) {"],
+      ["kw", "  const spin = (t * SPIN_SPEED) % (Math.PI * 2);"],
+      ["", "  project3DAndSortByDepth(items3D, spin, FOV);"],
+      ["str", "  drawGreeting('Merry christmas everyone , from Napaphorn');"],
+      ["kw", "  requestAnimationFrame(renderFrame);"],
+      ["", "}"],
+      ["cm", "# Render complete — looping 360 deg"]
+    ];
+
+    codeTrack.innerHTML = CODE_LINES.map(([cls, text], idx) => {
+      const lineNo = 1775 + idx;
+      const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return `<div class="code-line" id="cl-${idx}"><span class="ln">${lineNo}</span><span class="${cls}">${safe}</span></div>`;
+    }).join("");
 
     let W = 0;
     let H = 0;
@@ -191,6 +295,15 @@
       return arr[Math.floor(Math.random() * arr.length)];
     }
 
+    function getTreeMetrics() {
+      const panelH = Math.min(230, Math.max(165, H * 0.28));
+      const stageH = H - panelH;
+      const topY = Math.max(58, stageH * 0.13);
+      const treeH = Math.min(stageH * 0.62, 430);
+      const maxRadius = Math.min(W * 0.34, treeH * 0.48);
+      return { stageH, topY, treeH, maxRadius };
+    }
+
     function buildScene() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth;
@@ -202,10 +315,9 @@
       items3D = [];
       snow = [];
 
-      const treeH = Math.min(H * 0.60, 520);
-      const maxRadius = Math.min(W * 0.36, treeH * 0.48);
+      const { treeH, maxRadius } = getTreeMetrics();
 
-      const starOuter = Math.max(20, maxRadius * 0.15);
+      const starOuter = Math.max(18, maxRadius * 0.15);
       const starInner = starOuter * 0.44;
       for (let i = 0; i < 150; i++) {
         const angle = (i / 150) * Math.PI * 2;
@@ -224,7 +336,7 @@
           delay: 0.05 + Math.random() * 0.45,
           word: Math.random() < 0.35 ? "star" : "gold",
           color: Math.random() < 0.5 ? "#fff3b0" : "#ffd166",
-          size: rand(6.8, 9.5),
+          size: rand(6.4, 9.0),
           twinkle: rand(0, Math.PI * 2),
           glow: true,
           isLeaf: false
@@ -247,7 +359,7 @@
           delay: 0.4 + u * 4.2 + rand(0, 0.2),
           word: pick(WORDS),
           shade: rand(-18, 22),
-          size: rand(6.8, 10.2),
+          size: rand(6.4, 9.6),
           twinkle: rand(0, Math.PI * 2),
           glow: false,
           isLeaf: true
@@ -269,25 +381,25 @@
           delay: 0.6 + u * 4.2,
           word: Math.random() < 0.55 ? "glow" : "gold",
           color: GARLAND_COLORS[i % GARLAND_COLORS.length],
-          size: rand(7.8, 11.2),
+          size: rand(7.4, 10.6),
           twinkle: rand(0, Math.PI * 2),
           glow: true,
           isLeaf: false
         });
       }
 
-      const giftY = treeH + 8;
+      const giftY = treeH + 6;
       const giftSpecs = [
-        { angle: 0, dist: maxRadius * 0.65, w: maxRadius * 0.30, h: maxRadius * 0.24, body: "#c9184a", ribbon: "#ffd166" },
-        { angle: Math.PI * 0.5, dist: maxRadius * 0.65, w: maxRadius * 0.28, h: maxRadius * 0.21, body: "#1d4ed8", ribbon: "#fde047" },
-        { angle: Math.PI, dist: maxRadius * 0.65, w: maxRadius * 0.32, h: maxRadius * 0.24, body: "#15803d", ribbon: "#ff4d6d" },
-        { angle: Math.PI * 1.5, dist: maxRadius * 0.65, w: maxRadius * 0.28, h: maxRadius * 0.21, body: "#b91c1c", ribbon: "#fef08a" }
+        { angle: 0, dist: maxRadius * 0.65, w: maxRadius * 0.29, h: maxRadius * 0.22, body: "#c9184a", ribbon: "#ffd166" },
+        { angle: Math.PI * 0.5, dist: maxRadius * 0.65, w: maxRadius * 0.27, h: maxRadius * 0.20, body: "#1d4ed8", ribbon: "#fde047" },
+        { angle: Math.PI, dist: maxRadius * 0.65, w: maxRadius * 0.31, h: maxRadius * 0.22, body: "#15803d", ribbon: "#ff4d6d" },
+        { angle: Math.PI * 1.5, dist: maxRadius * 0.65, w: maxRadius * 0.27, h: maxRadius * 0.20, body: "#b91c1c", ribbon: "#fef08a" }
       ];
 
       giftSpecs.forEach((g, idx) => {
         const gx = Math.cos(g.angle) * g.dist;
         const gz = Math.sin(g.angle) * g.dist;
-        for (let i = 0; i < 68; i++) {
+        for (let i = 0; i < 64; i++) {
           const rx = rand(-g.w * 0.45, g.w * 0.45);
           const ry = rand(0, g.h);
           const rz = rand(-g.w * 0.45, g.w * 0.45);
@@ -302,7 +414,7 @@
             delay: 4.75 + idx * 0.15 + (ry / g.h) * 0.22,
             word: isRibbon ? "gold" : "wish",
             color: isRibbon ? g.ribbon : g.body,
-            size: rand(6.2, 8.6),
+            size: rand(5.8, 8.2),
             twinkle: rand(0, Math.PI * 2),
             glow: isRibbon,
             isLeaf: false
@@ -310,16 +422,43 @@
         }
       });
 
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < 60; i++) {
         snow.push({
           x: rand(0, W),
           y: rand(0, H),
           vy: rand(12, 34),
           vx: rand(-8, 8),
           size: rand(6, 9),
-          alpha: rand(0.18, 0.55),
+          alpha: rand(0.18, 0.52),
           word: Math.random() < 0.5 ? "snow" : "wish"
         });
+      }
+    }
+
+    let lastActiveIdx = -1;
+    function updateCodeScroll(t) {
+      const progress = Math.min(1, t / 5.6);
+      const activeIdx = Math.min(CODE_LINES.length - 1, Math.floor(progress * CODE_LINES.length));
+      if (activeIdx !== lastActiveIdx) {
+        if (lastActiveIdx >= 0) {
+          const prevEl = document.getElementById(`cl-${lastActiveIdx}`);
+          if (prevEl) prevEl.classList.remove("active");
+        }
+        const currEl = document.getElementById(`cl-${activeIdx}`);
+        if (currEl) currEl.classList.add("active");
+        lastActiveIdx = activeIdx;
+      }
+
+      const lineH = 17.05;
+      const viewH = codeViewport.clientHeight || 130;
+      const targetY = Math.max(0, activeIdx * lineH - viewH * 0.48);
+      codeTrack.style.transform = `translateY(${-targetY.toFixed(1)}px)`;
+
+      if (t < 5.6) {
+        const pct = Math.min(99, Math.floor(progress * 100));
+        statusText.textContent = `Rendering ${pct}%`;
+      } else {
+        statusText.textContent = "100% · Live 360°";
       }
     }
 
@@ -329,9 +468,7 @@
       ctx.fillRect(0, 0, W, H);
 
       const cx = W * 0.5;
-      const topY = H * 0.14;
-      const treeH = Math.min(H * 0.60, 520);
-      const maxRadius = Math.min(W * 0.36, treeH * 0.48);
+      const { stageH, topY, treeH, maxRadius } = getTreeMetrics();
       const fov = 740;
       const spin = (t * 0.9) % (Math.PI * 2);
       const cosA = Math.cos(spin);
@@ -407,8 +544,8 @@
       const msgDelay = 5.25;
       if (t > msgDelay) {
         const alpha = Math.min(1, (t - msgDelay) / 1.0);
-        const msgY = Math.min(H - 52, topY + treeH + maxRadius * 0.34 + 34);
-        const fontSize = Math.max(14, Math.min(28, W * 0.042));
+        const msgY = Math.min(stageH - 22, topY + treeH + maxRadius * 0.28 + 26);
+        const fontSize = Math.max(13, Math.min(25, W * 0.039));
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -420,6 +557,7 @@
         ctx.restore();
       }
 
+      updateCodeScroll(t);
       ctx.globalAlpha = 1;
       requestAnimationFrame(render);
     }
